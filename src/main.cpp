@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
@@ -7,6 +8,7 @@
 #include <Geode/ui/TextInput.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 #include <random>
@@ -37,6 +39,9 @@ class $modify(RandomStartPosLayer, PlayLayer) {
         int64_t m_attempt = 0;                 // attempt number on m_current
         bool m_skip = false;                   // draw again on next attempt
         CCLabelBMFont* m_label = nullptr;
+
+        float m_freeze = 0.f;                  // seconds left before the game runs
+        CCLabelBMFont* m_countdown = nullptr;
     };
 
     std::vector<StartPosObject*> collectStartPositions() {
@@ -153,11 +158,61 @@ class $modify(RandomStartPosLayer, PlayLayer) {
         }
     }
 
+    void updateCountdown() {
+        auto fields = m_fields.self();
+        bool visible = fields->m_freeze > 0.f;
+
+        if (!fields->m_countdown) {
+            if (!visible || !m_uiLayer) return;
+            auto label = CCLabelBMFont::create("", "bigFont.fnt");
+            label->setPosition(CCDirector::get()->getWinSize() / 2);
+            label->setOpacity(180);
+            label->setID("countdown"_spr);
+            m_uiLayer->addChild(label, 10);
+            fields->m_countdown = label;
+        }
+
+        fields->m_countdown->setVisible(visible);
+        if (visible) {
+            auto seconds = static_cast<int>(std::ceil(fields->m_freeze));
+            fields->m_countdown->setString(fmt::to_string(seconds).c_str());
+        }
+    }
+
+    // Returns true while the game must stay frozen.
+    bool tickFreeze(float dt) {
+        auto fields = m_fields.self();
+        if (fields->m_freeze <= 0.f) return false;
+
+        fields->m_freeze -= dt;
+        this->updateCountdown();
+        if (fields->m_freeze > 0.f) return true;
+
+        // The music was held back, start it together with the gameplay.
+        fields->m_freeze = 0.f;
+        this->startMusic();
+        return false;
+    }
+
+    void startMusic() {
+        if (m_fields->m_freeze > 0.f) return;
+        PlayLayer::startMusic();
+    }
+
     void resetLevel() {
         bool wasStarted = m_started;
         bool changed = this->nextAttempt();
 
+        // Set before the reset so that the music does not start during the pause.
+        bool freeze = changed && wasStarted && setting("pause-on-change");
+        m_fields->m_freeze = freeze
+            ? static_cast<float>(Mod::get()->getSettingValue<double>("pause-duration"))
+            : 0.f;
+
         PlayLayer::resetLevel();
+
+        if (freeze) FMODAudioEngine::sharedEngine()->stopAllMusic(false);
+        this->updateCountdown();
 
         // Same refresh the game does when switching StartPos from the pause menu.
         if (changed && wasStarted) {
@@ -166,6 +221,17 @@ class $modify(RandomStartPosLayer, PlayLayer) {
             this->updateTestModeLabel();
         }
         this->updateCounter();
+    }
+};
+
+// The game loop lives in GJBaseGameLayer, which the editor also uses.
+class $modify(GJBaseGameLayer) {
+    void update(float dt) {
+        auto layer = PlayLayer::get();
+        if (layer && static_cast<GJBaseGameLayer*>(layer) == this) {
+            if (static_cast<RandomStartPosLayer*>(layer)->tickFreeze(dt)) return;
+        }
+        GJBaseGameLayer::update(dt);
     }
 };
 

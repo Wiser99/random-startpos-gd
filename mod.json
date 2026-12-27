@@ -35,6 +35,23 @@
 				"big-arrow-step": 5
 			}
 		},
+		"pause-on-change": {
+			"type": "bool",
+			"name": "Pause on change",
+			"description": "Freezes the game for a moment when the StartPos changes, so you can get ready.",
+			"default": true
+		},
+		"pause-duration": {
+			"type": "float",
+			"name": "Pause duration",
+			"description": "Length of that pause, in seconds.",
+			"default": 2.0,
+			"min": 0.5,
+			"max": 10.0,
+			"control": {
+				"slider-step": 0.5
+			}
+		},
 		"avoid-repeat": {
 			"type": "bool",
 			"name": "Avoid repeats",
