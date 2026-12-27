@@ -8,7 +8,7 @@
 	},
 	"id": "wiser99.random_startpos",
 	"name": "Random StartPos",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "Wiser99",
 	"description": "Moves you to a random start position every few attempts",
 	"tags": ["gameplay", "utility"],

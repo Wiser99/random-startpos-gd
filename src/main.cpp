@@ -1,6 +1,13 @@
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
+#include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/ui/Popup.hpp>
+#include <Geode/ui/TextInput.hpp>
+
+#include <algorithm>
+#include <functional>
 
 #include <random>
 #include <vector>
@@ -9,6 +16,14 @@ using namespace geode::prelude;
 
 static bool setting(char const* key) {
     return Mod::get()->getSettingValue<bool>(key);
+}
+
+// Same bounds as in mod.json.
+static constexpr int64_t MIN_ATTEMPTS = 1;
+static constexpr int64_t MAX_ATTEMPTS = 1000;
+
+static int64_t attemptsPerStartPos() {
+    return Mod::get()->getSettingValue<int64_t>("attempts");
 }
 
 class $modify(RandomStartPosLayer, PlayLayer) {
@@ -80,7 +95,7 @@ class $modify(RandomStartPosLayer, PlayLayer) {
                 return false;
             }
 
-            if (fields->m_attempt < Mod::get()->getSettingValue<int64_t>("attempts")) {
+            if (fields->m_attempt < attemptsPerStartPos()) {
                 fields->m_attempt++;
                 return false;
             }
@@ -131,9 +146,9 @@ class $modify(RandomStartPosLayer, PlayLayer) {
 
         fields->m_label->setVisible(visible);
         if (visible) {
-            auto text = fmt::format(
-                "{}/{}", fields->m_attempt, Mod::get()->getSettingValue<int64_t>("attempts")
-            );
+            // The limit can be lowered below the current attempt from the pause menu.
+            auto limit = attemptsPerStartPos();
+            auto text = fmt::format("{}/{}", std::min(fields->m_attempt, limit), limit);
             fields->m_label->setString(text.c_str());
         }
     }
@@ -151,6 +166,124 @@ class $modify(RandomStartPosLayer, PlayLayer) {
             this->updateTestModeLabel();
         }
         this->updateCounter();
+    }
+};
+
+class AttemptsPopup : public Popup {
+protected:
+    TextInput* m_input = nullptr;
+    std::function<void()> m_onChange;
+
+    bool init(std::function<void()> onChange) {
+        if (!Popup::init(220.f, 120.f)) return false;
+        m_onChange = std::move(onChange);
+        this->setTitle("Attempts per StartPos", "goldFont.fnt", .5f);
+
+        m_input = TextInput::create(70.f, "5");
+        m_input->setCommonFilter(CommonFilter::Uint);
+        m_input->setMaxCharCount(4);
+        m_input->setString(fmt::to_string(attemptsPerStartPos()));
+        m_input->setCallback([this](std::string const& text) {
+            // Ignore an empty box while typing.
+            if (auto value = numFromString<int64_t>(text)) this->apply(value.unwrap());
+        });
+        m_mainLayer->addChildAtPosition(m_input, Anchor::Center, {0.f, -8.f});
+
+        this->addStep("-5", -5, -88.f);
+        this->addStep("-1", -1, -56.f);
+        this->addStep("+1", 1, 56.f);
+        this->addStep("+5", 5, 88.f);
+        return true;
+    }
+
+    void addStep(char const* text, int step, float x) {
+        auto sprite = ButtonSprite::create(text, "bigFont.fnt", "GJ_button_01.png", .6f);
+        sprite->setScale(.6f);
+        auto button = CCMenuItemSpriteExtra::create(
+            sprite, this, menu_selector(AttemptsPopup::onStep)
+        );
+        button->setTag(step);
+        m_buttonMenu->addChildAtPosition(button, Anchor::Center, {x, -8.f});
+    }
+
+    void onStep(CCObject* sender) {
+        this->apply(attemptsPerStartPos() + sender->getTag());
+        m_input->setString(fmt::to_string(attemptsPerStartPos()));
+    }
+
+    void apply(int64_t value) {
+        Mod::get()->setSettingValue<int64_t>(
+            "attempts", std::clamp(value, MIN_ATTEMPTS, MAX_ATTEMPTS)
+        );
+        if (m_onChange) m_onChange();
+    }
+
+public:
+    static AttemptsPopup* create(std::function<void()> onChange) {
+        auto popup = new AttemptsPopup();
+        if (popup->init(std::move(onChange))) {
+            popup->autorelease();
+            return popup;
+        }
+        delete popup;
+        return nullptr;
+    }
+};
+
+class $modify(RandomStartPosPause, PauseLayer) {
+    struct Fields {
+        CCLabelBMFont* m_number = nullptr;
+    };
+
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        auto layer = static_cast<RandomStartPosLayer*>(PlayLayer::get());
+        if (!layer || layer->collectStartPositions().empty()) return;
+
+        auto number = CCLabelBMFont::create("", "bigFont.fnt");
+        auto sprite = CircleButtonSprite::create(
+            CCNode::create(), CircleBaseColor::Green, CircleBaseSize::Small
+        );
+        number->setPosition(sprite->getContentSize() / 2);
+        sprite->addChild(number, 5);
+        m_fields->m_number = number;
+        this->refreshNumber();
+
+        auto button = CCMenuItemSpriteExtra::create(
+            sprite, this, menu_selector(RandomStartPosPause::onAttempts)
+        );
+        button->setID("attempts-button"_spr);
+
+        // This menu exists when the Node IDs mod is installed.
+        if (auto menu = this->getChildByIDRecursive("right-button-menu")) {
+            menu->addChild(button);
+            menu->updateLayout();
+            return;
+        }
+
+        auto menu = CCMenu::create();
+        menu->setPosition({CCDirector::get()->getWinSize().width - 36.f, 40.f});
+        menu->setID("attempts-menu"_spr);
+        menu->addChild(button);
+        this->addChild(menu, 10);
+    }
+
+    void refreshNumber() {
+        auto number = m_fields->m_number;
+        if (!number) return;
+        number->setString(fmt::to_string(attemptsPerStartPos()).c_str());
+        number->limitLabelWidth(28.f, .8f, .1f);
+    }
+
+    void onAttempts(CCObject*) {
+        auto popup = AttemptsPopup::create([self = Ref<PauseLayer>(this)] {
+            static_cast<RandomStartPosPause*>(self.data())->refreshNumber();
+            if (auto layer = PlayLayer::get()) {
+                static_cast<RandomStartPosLayer*>(layer)->updateCounter();
+            }
+        });
+        if (popup) popup->show();
     }
 };
 
