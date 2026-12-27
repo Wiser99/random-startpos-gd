@@ -1,0 +1,77 @@
+{
+	"geode": "6.2.0",
+	"gd": {
+		"win": "2.2091",
+		"mac": "2.2091",
+		"android": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "wiser99.random_startpos",
+	"name": "Random StartPos",
+	"version": "v1.0.0",
+	"developer": "Wiser99",
+	"description": "Moves you to a random start position every few attempts",
+	"tags": ["gameplay", "utility"],
+	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Enabled",
+			"description": "Turns the random StartPos on or off.",
+			"default": true
+		},
+		"attempts": {
+			"type": "int",
+			"name": "Attempts per StartPos",
+			"description": "How many attempts you get on a StartPos before a new one is picked. Set to 1 to change on every attempt.",
+			"default": 5,
+			"min": 1,
+			"max": 1000,
+			"control": {
+				"input": true,
+				"slider": false,
+				"arrows": true,
+				"arrow-step": 1,
+				"big-arrows": true,
+				"big-arrow-step": 5
+			}
+		},
+		"avoid-repeat": {
+			"type": "bool",
+			"name": "Avoid repeats",
+			"description": "Never pick the same StartPos twice in a row.",
+			"default": true
+		},
+		"include-start": {
+			"type": "bool",
+			"name": "Include level start",
+			"description": "The very beginning of the level (0%) can also be picked.",
+			"default": false
+		},
+		"ignore-disabled": {
+			"type": "bool",
+			"name": "Ignore disabled",
+			"description": "Skip StartPos objects marked as disabled in the editor.",
+			"default": false
+		},
+		"show-counter": {
+			"type": "bool",
+			"name": "Show counter",
+			"description": "Shows the current attempt (for example 2/5) at the bottom of the screen.",
+			"default": true
+		},
+		"toggle-key": {
+			"type": "keybind",
+			"name": "Toggle key",
+			"description": "Turns the mod on or off while playing.",
+			"default": "F7",
+			"category": "gameplay"
+		},
+		"skip-key": {
+			"type": "keybind",
+			"name": "Skip key",
+			"description": "Picks a new StartPos on your next attempt, without waiting for the counter.",
+			"default": "F8",
+			"category": "gameplay"
+		}
+	}
+}
