@@ -243,7 +243,7 @@ class $modify(RandomStartPosPause, PauseLayer) {
 
         auto number = CCLabelBMFont::create("", "bigFont.fnt");
         auto sprite = CircleButtonSprite::create(
-            CCNode::create(), CircleBaseColor::Green, CircleBaseSize::Small
+            nullptr, CircleBaseColor::Green, CircleBaseSize::Small
         );
         number->setPosition(sprite->getContentSize() / 2);
         sprite->addChild(number, 5);
